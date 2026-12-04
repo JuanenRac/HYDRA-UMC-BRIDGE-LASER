@@ -13,9 +13,9 @@ as the three main safeguards. Nothing here switches anything: it only reads.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Callable
+from hydra_umc_bridge_laser.finite import is_finite
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ class AuxiliarySupervisor:
         if len(set(names)) != len(names):
             raise ValueError("auxiliary check names must be unique")
         for check in checks:
-            if check.max_celsius is not None and not (isinstance(check.max_celsius, (int, float)) and math.isfinite(check.max_celsius)):
+            if check.max_celsius is not None and not (isinstance(check.max_celsius, (int, float)) and is_finite(check.max_celsius)):
                 raise ValueError("max_celsius must be a finite number")
         self._checks = tuple(checks)
 
@@ -56,7 +56,7 @@ class AuxiliarySupervisor:
                 result[check.name] = value is True
             else:
                 result[check.name] = (
-                    isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value <= check.max_celsius
+                    isinstance(value, (int, float)) and not isinstance(value, bool) and is_finite(value) and value <= check.max_celsius
                 )
         return result
 
