@@ -2,13 +2,17 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.2.8] - Hardening and fixes
 
 - **The SDK is pinned to its release 0.8.0.0:** every reference to HYDRA-UMC-SDK in this repository (dependency and workflows) names that tag.
 
 - **A number too large for a float is refused instead of failing with an overflow:** every check of a finite number now goes through one helper, and a test keeps `math.isfinite` from being called anywhere else in the package.
 
 - **The coverage floor of the tests follows the measured value:** it goes from 90 to 95 percent, so a drop in the coverage of the tests is caught by the CI.
+
+## [0.2.8]
+
+- Successful incremental build: synchronized package metadata and `hydra-umc.project.json`.
 
 ## [0.2.7] - Signed release of the global stop, safeguard discrepancy and SDK 0.7.6
 
