@@ -8,6 +8,10 @@ All notable changes to this project are documented here.
 
 - The name and e-mail of the author are now in the file headers.
 
+### Added
+
+- Deterministic tests for the limits and failures of the configuration-access helpers (an access check that raises, a directory that cannot be inspected, an unreadable file, the group applied or not, a missing group database), forced with doubles so they behave the same on every platform; the coverage of that module goes from 77 to 100 percent.
+
 ## [0.2.9] - Pinned to SDK 0.8.0.1 and shared tooling refresh
 
 - **The SDK is pinned to its release 0.8.0.1:** every reference to HYDRA-UMC-SDK in this repository (dependency pins, workflow downloads and the lock file where there is one) names the tag v0.8.0.1.
