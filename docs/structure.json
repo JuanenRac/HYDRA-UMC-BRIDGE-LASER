@@ -143,14 +143,14 @@
         {
           "name": "tests/",
           "desc": {
-            "en": "149 tests, with a GPIO and MQTT emulator",
-            "es": "149 pruebas, con un emulador de GPIO y MQTT",
-            "de": "149 Tests, mit einem GPIO- und MQTT-Emulator",
-            "fr": "149 tests, avec un émulateur GPIO et MQTT",
-            "it": "149 test, con un emulatore GPIO e MQTT",
-            "ja": "149 件（GPIO と MQTT のエミュレーター付き）",
-            "zh": "149 项测试（含 GPIO 与 MQTT 模拟器）",
-            "pt": "149 testes, com um emulador de GPIO e MQTT"
+            "en": "380 tests, with a GPIO and MQTT emulator",
+            "es": "380 pruebas, con un emulador de GPIO y MQTT",
+            "de": "380 Tests, mit einem GPIO- und MQTT-Emulator",
+            "fr": "380 tests, avec un émulateur GPIO et MQTT",
+            "it": "380 test, con un emulatore GPIO e MQTT",
+            "ja": "380 件（GPIO と MQTT のエミュレーター付き）",
+            "zh": "380 项测试（含 GPIO 与 MQTT 模拟器）",
+            "pt": "380 testes, com um emulador de GPIO e MQTT"
           }
         },
         {

@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Repository structure: the number of automated tests shown in the tree and in the picture is the current one (380).
 ## [0.3.1] - Safety note and shared copies of SDK 0.8.0.2
 
 ### Changed
