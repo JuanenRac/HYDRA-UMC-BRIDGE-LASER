@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.1] - Safety note and shared copies of SDK 0.8.0.2
+
 ### Changed
 
 - The README files in the eight languages state the current number of automated tests, 380.
