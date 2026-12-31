@@ -266,7 +266,7 @@ HYDRA-UMC-BRIDGE-LASER/
 │   ├── auxiliary.py               verificações de extração de fumos, ar de assistência e temperatura do tubo
 │   ├── mqtt_transport.py          transporte MQTT de comandos, estado e eventos
 │   └── config_access.py           localização do ficheiro de configuração e verificação de acesso
-├── tests/                         149 testes, com um emulador de GPIO e MQTT
+├── tests/                         380 testes, com um emulador de GPIO e MQTT
 ├── deploy/                        unidade systemd e configuração de exemplo
 ├── docs/                          guia do bridge, limite da evidência, guia de cablagem
 ├── tools/                         executor de compilação e testes, subida de versão, validador de CI, geradores e verificações de README e imagens
