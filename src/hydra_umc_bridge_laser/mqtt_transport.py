@@ -50,6 +50,7 @@ from typing import Callable
 
 from hydra_umc_sdk.bridge_contract import BridgeJob, CellState, JobPhase, decision_to_dict
 from hydra_umc_sdk.job_intake import IdempotencyStore, JobIntake, read_job_message
+from hydra_umc_sdk.signed_commands import CommandVerifier
 from hydra_umc_sdk.serial_link import GrblReport
 from hydra_umc_sdk.bridge_transport import MessageDispatcher as SharedMessageDispatcher
 from hydra_umc_sdk.bridge_transport import BridgeHardening, hardening_from_environment
@@ -137,7 +138,7 @@ class LaserMqttBridge:
             self.global_stop = GlobalStopGuard.from_environment(GLOBAL_STOP_ENVIRONMENT_NAME)
         # what arrives as a job goes through the shared intake: a malformed one is refused and a repeated key is answered from the store
         consult = in_doubt_consult if in_doubt_consult is not None else os.environ.get(IN_DOUBT_CONSULT_ENVIRONMENT, "").strip() == "1"
-        self._intake = JobIntake(idempotency, in_doubt_policy="consult" if consult else "refuse", status_query=self._report_for_job_in_doubt)
+        self._intake = JobIntake(idempotency, CommandVerifier.from_environment("LASER"), in_doubt_policy="consult" if consult else "refuse", status_query=self._report_for_job_in_doubt)
         self._lines = lines
         self._controller_state = controller_state
         self._cell_state = cell_state
