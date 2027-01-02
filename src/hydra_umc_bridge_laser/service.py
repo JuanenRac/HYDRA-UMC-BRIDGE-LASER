@@ -37,6 +37,7 @@ from hydra_umc_sdk.bridge_contract import CellState
 
 from .auxiliary import AuxiliaryCheck, AuxiliarySupervisor
 from .auxiliary_inputs import BIASES, SOURCES, gpio_level_reader, simulated_reader, w1_path, w1_reader
+from .cell import LASER_POWER_GATE_MODES
 from hydra_umc_sdk.bridge_transport import BridgeHardening
 from hydra_umc_sdk.global_stop import DEFAULT_TOPIC, GlobalStopSettings
 from .gpio_safety import GpioLineSettings
@@ -126,6 +127,7 @@ class ServiceConfig:
     idempotency_path: str | None = None
     global_stop: GlobalStopSettings = field(default_factory=GlobalStopSettings)
     hardening: BridgeHardening | None = None    # the [hardening] table; None: the environment of the service decides
+    laser_power_gate: str = "when_known"        # [gate] laser_power: off, when_known or required
 
 
 def _table(parent: dict, key: str, *, required: bool = False) -> dict:
@@ -167,7 +169,10 @@ def _line(parent: dict, name: str) -> LineConfig:
     # the safe level depends on the wiring and not on the code: the polarity has no default
     active_low = _kind(table, "active_low", bool, where, required=True)
     settings = GpioLineSettings(active_low, _kind(table, "bias", str, where), _kind(table, "debounce_ms", float, where, 10.0))
-    settings.resolved_bias()  # refuses a wrong bias or a negative debounce here, at start, and not on the first reading
+    try:
+        settings.resolved_bias()  # refuses a wrong bias or a negative debounce here, at start, and not on the first reading
+    except ValueError as error:
+        raise ConfigError(f"{where}: {error}") from error
     complement = None
     if "complement_line" in table or "complement_active_low" in table:
         # both or none: the polarity of the second contact is wiring, so it has no default either
@@ -208,7 +213,7 @@ def _check_source_fields(item: AuxiliaryConfig, where: str) -> None:
 def parse_config(data: dict) -> ServiceConfig:
     """Turn the parsed TOML into the configuration, refusing what is unknown or wrong."""
 
-    _only(data, {"mqtt", "gpio", "controller", "cell_state", "auxiliary", "auxiliary_readers", "idempotency", "global_stop", "hardening"}, "the file")
+    _only(data, {"mqtt", "gpio", "controller", "cell_state", "auxiliary", "auxiliary_readers", "idempotency", "global_stop", "hardening", "gate"}, "the file")
     mqtt_table = _table(data, "mqtt")
     _only(mqtt_table, {"host", "port", "client_id", "max_connect_attempts", "connect_retry_delay_seconds"}, "mqtt")
     defaults = MqttSettings()
@@ -333,7 +338,12 @@ def parse_config(data: dict) -> ServiceConfig:
             )
         except ValueError as error:
             raise ConfigError(f"hardening: {error}") from error
-    return ServiceConfig(gpio, mqtt, controller, cell_state, tuple(auxiliary), readers_enabled, _kind(idem, "path", str, "idempotency"), global_stop, hardening)
+    gate_table = _table(data, "gate")
+    _only(gate_table, {"laser_power"}, "gate")
+    laser_power = _kind(gate_table, "laser_power", str, "gate", "when_known")
+    if laser_power not in LASER_POWER_GATE_MODES:
+        raise ConfigError(f"gate.laser_power must be one of {', '.join(LASER_POWER_GATE_MODES)}")
+    return ServiceConfig(gpio, mqtt, controller, cell_state, tuple(auxiliary), readers_enabled, _kind(idem, "path", str, "idempotency"), global_stop, hardening, laser_power)
 
 
 def load_config(path: str | os.PathLike[str]) -> ServiceConfig:
@@ -443,6 +453,7 @@ def build_bridge(config: ServiceConfig, *, open_gpio=None, open_controller=None,
         idempotency,
         clock=clock,
         auxiliary=auxiliary_supervisor(config.auxiliary, clock=clock),
+        laser_power_gate=config.laser_power_gate,
         global_stop=config.global_stop,
     )
     return bridge, gpio
@@ -498,6 +509,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         bridge, gpio = build_bridge(config)
     except RuntimeError as error:  # gpiod or pyserial missing
         print(f"hydra-umc-bridge-laser: {error}", file=sys.stderr)
+        return 3
+    except (OSError, ValueError) as error:  # a GPIO chip that does not exist or a line that is already taken
+        lines = ", ".join(str(item.line) for item in (config.gpio.key, config.gpio.enclosure, config.gpio.interlock))
+        print(f"hydra-umc-bridge-laser: the safeguard inputs could not be opened (gpio.chip {config.gpio.chip}, lines {lines}): {error}", file=sys.stderr)
         return 3
     mqtt = config.mqtt
     # Restart=on-failure: a non-zero exit when the loop ends brings the service back

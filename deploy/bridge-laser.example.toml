@@ -61,6 +61,13 @@ max_age_seconds = 30
 # max_celsius = 30.0
 # max_age_seconds = 30   # a file older than this is not satisfied (default 30)
 
+# What the gate asks of the reported laser power before it lets anything in.
+#   when_known: refused while the controller reports a power above zero (the default)
+#   required:   also refused when the controller reports no power at all
+#   off:        the power is published and not looked at
+[gate]
+laser_power = "when_known"
+
 # Keep the idempotency keys in a file so that a restarted bridge refuses a job it already handled.
 [idempotency]
 path = "/var/lib/hydra-umc-bridge-laser/idempotency.sqlite"

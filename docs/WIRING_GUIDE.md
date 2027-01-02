@@ -34,7 +34,7 @@ When `bias` is not given, this is exactly what the bridge picks. Give `bias="dis
 
 Wire the safe condition as a CLOSED circuit (a normally-closed contact held closed by the door, the key, the interlock relay's energised contact): a broken wire, a loose terminal or a lost supply then looks like "unsafe" and not like "safe". Do not use a normally-open contact whose closing means "safe" unless a pull-down turns a cut wire into the unsafe reading.
 
-For a stronger check, read two channels per safeguard (one normally-closed, one normally-open) and require that they are complementary; a wire shorted or cut on one of them then shows as a disagreement. The bridge reads one line per safeguard today.
+For a stronger check, read two channels per safeguard (one normally-closed, one normally-open) and require that they are complementary; a wire shorted or cut on one of them then shows as a disagreement. The bridge reads one line per safeguard by default; declare `complement_line` and `complement_active_low` under a safeguard to read its second contact.
 
 ## Debounce
 

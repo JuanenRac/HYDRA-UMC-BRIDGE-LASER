@@ -58,6 +58,13 @@ class SafetyEventTracker:
         self._previous: LaserSafetySnapshot | None = None
         self._sequence = 0
 
+    def baseline(self, snapshot: LaserSafetySnapshot, *, reason: str | None = None) -> list[MqttPublish]:
+        """Take `snapshot` as the reference. An unsafe cell gives `interlock_open` once; after a reference was already taken this is `observe`."""
+        with self._lock:
+            if self._previous is None and not _is_safe(snapshot):
+                self._previous = LaserSafetySnapshot(snapshot.controller_state, True, True, True)
+        return self.observe(snapshot, reason=reason)
+
     def observe(self, snapshot: LaserSafetySnapshot, *, reason: str | None = None) -> list[MqttPublish]:
         at_ms = int(self._clock() * 1000)
         with self._lock:
