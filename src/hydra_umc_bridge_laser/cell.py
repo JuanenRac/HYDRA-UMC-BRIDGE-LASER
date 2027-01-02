@@ -32,6 +32,9 @@ class LaserSafetySnapshot:
         return grbl_machine_state(self.controller_state)
 
 
+LASER_POWER_GATE_MODES = ("off", "when_known", "required")
+
+
 class LaserCellBridge:
     """Coordinates only external auxiliaries; it cannot arm or fire a laser."""
 

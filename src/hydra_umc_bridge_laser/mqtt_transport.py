@@ -58,7 +58,7 @@ from hydra_umc_sdk.bridge_transport import MqttPublish, connect_with_retry, open
 
 from hydra_umc_sdk.global_stop import GlobalStopGuard, GlobalStopSettings, follow_on_connect
 from .heartbeat import StateHeartbeat, interval_from_environment
-from .cell import LaserCellBridge, LaserSafetySnapshot
+from .cell import LASER_POWER_GATE_MODES, LaserCellBridge, LaserSafetySnapshot
 from .auxiliary import AuxiliarySupervisor
 from .events import EventPublish, SafetyEventTracker
 from .gpio_safety import EdgeEventSource, GpioSafetyLines, GpioSafetyProbe, watch_for_interlock_edges
@@ -122,6 +122,7 @@ class LaserMqttBridge:
         *,
         clock: Callable[[], float] = time.time,
         auxiliary: AuxiliarySupervisor | None = None,
+        laser_power_gate: str = "when_known",
         global_stop: GlobalStopGuard | GlobalStopSettings | None = None,
         in_doubt_consult: bool | None = None,
     ) -> None:
@@ -150,6 +151,9 @@ class LaserMqttBridge:
         self._events = SafetyEventTracker(clock=clock)
         # optional extra conditions (extraction, assist air, tube temperature); with none declared nothing changes
         self._auxiliary = auxiliary
+        if laser_power_gate not in LASER_POWER_GATE_MODES:
+            raise ValueError(f"laser_power_gate must be one of {', '.join(LASER_POWER_GATE_MODES)}")
+        self._laser_power_gate = laser_power_gate
 
     def refresh_status(self) -> LaserSafetySnapshot:
         """Re-read the 3 real GPIO safeguards now.
@@ -191,6 +195,27 @@ class LaserMqttBridge:
                 "interlock_healthy": snapshot.interlock_healthy,
             }
         )
+
+    def _laser_power_refusal(self) -> str | None:
+        """Why nothing is let in while the controller reports the tube programmed on, or None."""
+        if self._laser_power_gate == "off":
+            return None
+        report = self._controller_report()
+        power = None if report is None else report.spindle_speed
+        if power is None:
+            return "the controller reports no laser power and the configuration requires it" if self._laser_power_gate == "required" else None
+        return None if power <= 0 else f"the controller reports a laser power of {power:g}, not zero"
+
+    def start_publishes(self) -> list[MqttPublish]:
+        """The first reading, taken when the service starts: it is the reference for the events, and a cell that is already unsafe is said at once."""
+        try:
+            snapshot = self.refresh_status()
+        except Exception as error:  # noqa: BLE001 - a reading that fails must not keep the service from starting
+            _LOG.warning("the first reading of the safeguards failed", exc_info=True)
+            reason = f"the safeguards could not be read: {type(error).__name__}"
+            return [self.failed_state_publish(reason), *self._events.baseline(LaserSafetySnapshot("", False, False, False), reason=reason)]
+        state = MqttPublish(f"{TOPIC_PREFIX}state", self._state_payload(snapshot), retain=True)
+        return [state, *self._events.baseline(snapshot)]
 
     def state_publish(self) -> MqttPublish:
         """The retained `state` message for a reading taken right now."""
@@ -301,6 +326,11 @@ class LaserMqttBridge:
                 if missing:
                     result["allowed"] = False
                     result["reason"] = "auxiliary safeguard not satisfied: " + ", ".join(missing)
+            if result.get("allowed") and job.phase is not JobPhase.ABORT:
+                unsafe_power = self._laser_power_refusal()
+                if unsafe_power is not None:
+                    result["allowed"] = False
+                    result["reason"] = unsafe_power
             if job.phase is JobPhase.ABORT:
                 # the shared gate always lets an abort through, but this bridge has nothing to abort with: the laser is stopped by its own E-STOP and interlocks
                 result["forwarded"] = False
@@ -312,8 +342,7 @@ class LaserMqttBridge:
             return self._answer(key, EventPublish(result_topic, json.dumps(failure)))
 
     def _answer(self, key: str, publish: MqttPublish) -> MqttPublish:
-        if self._idempotency is not None:
-            self._idempotency.remember(key, publish.payload)
+        self._intake.remember(key, publish.payload)  # a store that fails is logged, never a lost answer
         return publish
 
 
@@ -456,6 +485,17 @@ def run_forever(
     interval = heartbeat_interval_s if heartbeat_interval_s is not None else interval_from_environment()
     heartbeat: StateHeartbeat | None = None
     try:
+        follow = follow_on_connect(guard) if isinstance(guard, GlobalStopGuard) else None
+
+        def on_connected(connected: object) -> None:
+            if follow is not None:
+                follow(connected)
+            # the first reading goes out as soon as the broker is there: it is the reference for the events
+            starting = getattr(bridge, "start_publishes", None)
+            for publish in starting() if callable(starting) else []:
+                connected.publish(publish.topic, publish.payload, qos=getattr(publish, "qos", 0), retain=publish.retain)  # type: ignore[attr-defined]
+
+        on_connected.before_commands = getattr(follow, "before_commands", False)  # type: ignore[attr-defined]
         client = open_bridge_client(
             host,
             port,
@@ -466,7 +506,7 @@ def run_forever(
             password=password,
             max_connect_attempts=max_connect_attempts,
             connect_retry_delay_seconds=connect_retry_delay_seconds,
-            on_connected=follow_on_connect(guard) if isinstance(guard, GlobalStopGuard) else None,
+            on_connected=on_connected,
             **hardening.connect_kwargs(),
         )
         if edge_watcher is not None:
