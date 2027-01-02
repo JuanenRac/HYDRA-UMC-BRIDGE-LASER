@@ -126,7 +126,7 @@ flowchart LR
 * ✅ **堅牢化されたMQTTループとフェイルクローズドな読み取り:** 大きすぎる(16 KiB超)または読めないペイロード、深くネストされたJSON、想定外の障害には、結果トピックで拒否を返し、ループは決して終了しない。`cmd/job` の応答には `"mode": "gate-only"` が付き、そこを通したABORTは何も停止していないことを明示する(レーザーを止めるのは物理的な非常停止である)。状態には `observed_at` が含まれ、ブリッジはLast Will付きの `availability` トピックで自らを告知する。GPIOライン読み取り中の例外は `OSError` に限らずすべて3つの保護機構を失敗にし、3つのレベルはロックの下で1回の操作で読み取られる。`Hold:0`、`Alarm:1`、`Door:1`、`Jog`、`Home` などGRBL方式のコントローラー状態を理解する。*(実装済み、`tests/test_hardening.py` でテスト済み)*
 * ✅ **共有の受け付けを通るジョブ:** 不正な形式のジョブと繰り返された `idempotency_key` の確認は、このブリッジ独自のコードではなく SDK の `JobIntake` が行います(キーに `job:` の接頭辞は付かなくなりました)。
 * ✅ **QoS 1 で発行される応答:** コマンドへの応答は QoS 1 で発行されます(共有ディスパッチャーはブリッジが応答に与えた QoS をそのまま保ちます)。そのため、不安定な回線でも結果が失われません。
-* ✅ **グローバル停止に従う（既定ではオフ）:** `HYDRA_UMC_LASER_GLOBAL_STOP=1` で、ブリッジは `hydra/swarm/safety/estop` のサーバーの保持通知を読みます。それが `SAFE_STOP` の間、または読み取れない間は、理由を付けて次を拒否します：ジョブ（中止は通す）。停止と読み取り専用の要求は動き続け、拒否を解くのは `READY` だけです。*（実装済み、実際のブローカーに対してテスト済み。実際のサーバーでは未実行）*
+* ✅ **グローバル停止に従う（出荷時はオン）:** `HYDRA_UMC_LASER_GLOBAL_STOP` が `0`、`false`、`no`、`off` のいずれでもない限り、ブリッジは `hydra/swarm/safety/estop` のサーバーの保持通知を読みます。それが `SAFE_STOP` の間、または読み取れない間は、理由を付けて次を拒否します：ジョブ（中止は通す）。停止と読み取り専用の要求は動き続け、拒否を解くのは `READY` だけです。*（実装済み、実際のブローカーに対してテスト済み。実際のサーバーでは未実行）* サーバーは自身のスイッチがオンのときだけ停止を通知します（既定ではオフ）。通知がなければ何も拒否されません（厳格モードを除く）。ブローカーのアクセスリストを使う場合は、このブリッジのユーザーに `hydra/swarm/safety/estop` の購読も許可してください。実機では試していません。
 * ✅ **補助安全装置の読み取り元（既定ではオフ）:** `[auxiliary_readers] enabled = true` にすると、サービスファイルの `[[auxiliary]]` エントリは、1-Wire 温度センサー（`source = "w1"`、`device = "28-..."`、`max_celsius`。CRC が YES である必要があり、電源投入時の 85 °C は測定なしとみなします）、libgpiod で読む GPIO 入力（`source = "gpio"`、`chip`、`line`、`active_low`、`bias`）、または空運転用の固定値（`source = "simulated"`）から値を得られます。ファイル以外の取得元はスイッチがオフの間は拒否され、読み取りに失敗した場合は未達成として扱われます。*(実装済み、`tests/test_auxiliary_inputs.py` でファイルと偽の libgpiod によりテスト済み。実際のセンサーやラインでは未確認)*
 
 ## 🔒 セキュリティと安全
@@ -165,7 +165,7 @@ flowchart LR
 | `GpioLineSettings.bias` | フェイルセーフ | `pull-up`・`pull-down`・`disabled`・`as-is`。未指定なら断線を安全でないと読ませるものを選びます |
 | `GpioLineSettings.debounce_ms` | `10.0` | この時間だけ接点のチャタリングを無視します。`0` で無効、負の値は拒否されます |
 | `HYDRA_UMC_LASER_IN_DOUBT_CONSULT` | オフ | `1` にすると、最初の試行が応答を残さなかった再送のジョブキーを拒否せず、保護装置とコントローラーが現在報告している状態で応答します。ジョブが再評価されることはありません |
-| `HYDRA_UMC_LASER_GLOBAL_STOP` | オフ | `1` でサーバーのグローバル停止に従います。保持トピック `hydra/swarm/safety/estop` の最新の通知が `SAFE_STOP`（または読み取れない）の間、ブリッジは理由を付けて次を拒否します：ジョブ（中止は通す）。解除は `READY` のみです。`HYDRA_UMC_LASER_GLOBAL_STOP_TOPIC` でトピックを変更でき、`HYDRA_UMC_LASER_GLOBAL_STOP_STRICT=1` は最初の通知が届くまでも拒否します |
+| `HYDRA_UMC_LASER_GLOBAL_STOP` | オン | `0`、`false`、`no`、`off` でオフにします。オンのときはサーバーのグローバル停止に従います。保持トピック `hydra/swarm/safety/estop` の最新の通知が `SAFE_STOP`（または読み取れない）の間、ブリッジは理由を付けて次を拒否します：ジョブ（中止は通す）。解除は `READY` のみです。`HYDRA_UMC_LASER_GLOBAL_STOP_TOPIC` でトピックを変更でき、`HYDRA_UMC_LASER_GLOBAL_STOP_STRICT=1` は最初の通知が届くまでも拒否します |
 | `HYDRA_MQTT_USERNAME` | なし | MQTT のユーザー名。ブローカーはクライアント ID のプレフィックスに結び付けます |
 | `HYDRA_MQTT_PASSWORD` | なし | パスワード。ユーザー名と一緒にのみ有効です |
 | `HYDRA_MQTT_PASSWORD_FILE` | なし | ファイルから読むパスワード（Docker や systemd のシークレット）。`HYDRA_MQTT_PASSWORD` があれば無視されます |

@@ -49,7 +49,7 @@ class Basics(unittest.TestCase):
         self.assertEqual(config.auxiliary, ())
         self.assertFalse(config.auxiliary_readers_enabled)
         self.assertIsNone(config.hardening)
-        self.assertFalse(config.global_stop.enabled)
+        self.assertTrue(config.global_stop.enabled)
 
     def refuses(self, data, text):
         with self.assertRaisesRegex(ConfigError, text):

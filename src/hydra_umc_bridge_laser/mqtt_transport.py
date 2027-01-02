@@ -40,6 +40,7 @@ answered with a refusal on the result topic; they never end the loop.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import os
@@ -56,7 +57,7 @@ from hydra_umc_sdk.bridge_transport import MessageDispatcher as SharedMessageDis
 from hydra_umc_sdk.bridge_transport import BridgeHardening, hardening_from_environment
 from hydra_umc_sdk.bridge_transport import MqttPublish, connect_with_retry, open_bridge_client  # noqa: F401  (re-exported)
 
-from hydra_umc_sdk.global_stop import GlobalStopGuard, GlobalStopSettings, follow_on_connect
+from hydra_umc_sdk.global_stop import GlobalStopGuard, GlobalStopSettings, follow_on_connect, settings_from_environment
 from .heartbeat import StateHeartbeat, interval_from_environment
 from .cell import LASER_POWER_GATE_MODES, LaserCellBridge, LaserSafetySnapshot
 from .auxiliary import AuxiliarySupervisor
@@ -76,6 +77,15 @@ STOP_VERBS: frozenset[str] = frozenset()
 # Refused while the server announces a global stop (when the bridge follows it): a job asks for work (an abort is let through).
 MOVING_VERBS: frozenset[str] = frozenset()
 GLOBAL_STOP_ENVIRONMENT_NAME = "LASER"
+
+# Obeying the global stop is the factory setting: a host switches it off with one of these words in HYDRA_UMC_LASER_GLOBAL_STOP.
+GLOBAL_STOP_OFF_WORDS = frozenset({"0", "false", "no", "off"})
+
+
+def global_stop_settings_from_environment() -> GlobalStopSettings:
+    """The `HYDRA_UMC_LASER_GLOBAL_STOP*` switches of the host, with the stop obeyed unless the first one says 0, false, no or off."""
+    value = os.environ.get(f"HYDRA_UMC_{GLOBAL_STOP_ENVIRONMENT_NAME}_GLOBAL_STOP", "").strip().lower()
+    return dataclasses.replace(settings_from_environment(GLOBAL_STOP_ENVIRONMENT_NAME), enabled=value not in GLOBAL_STOP_OFF_WORDS)
 
 _LOG = logging.getLogger(__name__)
 
@@ -130,13 +140,13 @@ class LaserMqttBridge:
         when it is not given it follows `HYDRA_UMC_LASER_IN_DOUBT_CONSULT=1` (default off). The job is never evaluated again either way."""
         # docs/BRIDGE_CONTRACT.md: the idempotency key of a job is handled once; a repeat gets the answer that was given, nothing is evaluated again
         self._idempotency = idempotency
-        # follows the global stop that the server announces (global_stop.py); off unless HYDRA_UMC_LASER_GLOBAL_STOP=1 or a guard is given
+        # follows the global stop that the server announces (global_stop.py); on unless HYDRA_UMC_LASER_GLOBAL_STOP says 0, false, no or off, or a guard is given
         if isinstance(global_stop, GlobalStopGuard):
             self.global_stop = global_stop
         elif global_stop is not None:
             self.global_stop = GlobalStopGuard(global_stop)
         else:
-            self.global_stop = GlobalStopGuard.from_environment(GLOBAL_STOP_ENVIRONMENT_NAME)
+            self.global_stop = GlobalStopGuard(global_stop_settings_from_environment())
         # what arrives as a job goes through the shared intake: a malformed one is refused and a repeated key is answered from the store
         consult = in_doubt_consult if in_doubt_consult is not None else os.environ.get(IN_DOUBT_CONSULT_ENVIRONMENT, "").strip() == "1"
         self._intake = JobIntake(idempotency, CommandVerifier.from_environment("LASER"), in_doubt_policy="consult" if consult else "refuse", status_query=self._report_for_job_in_doubt)
