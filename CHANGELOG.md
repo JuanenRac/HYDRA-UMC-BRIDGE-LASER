@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Documentation: the server now announces the global stop as it comes (`HYDRA_UMC_SAFETY_PUBLISH_STOP=0` turns that off), while its MQTT bridge is on (off by default).
 - **Obeying the global stop is now the factory setting:** the bridge follows the announcement of the server without being asked; `HYDRA_UMC_LASER_GLOBAL_STOP` set to `0`, `false`, `no` or `off` switches it off. In the service file `[global_stop] enabled` is `true` when not given and in the example; a file that says `enabled = false` keeps it off. Where no stop is announced nothing is refused (unless the strict switch is on); a warning in the log says the state of the stop is unknown. With the access list of the broker on, allow the user of the bridge to subscribe to `hydra/swarm/safety/estop`. Not tried with a real machine.
 - **A laser with power programmed lets nothing in:** while the controller reports a laser power above zero, a job other than ABORT is refused. `[gate] laser_power` is `when_known` by default; `required` also refuses when no power is reported, `off` only publishes it. Tested with fakes, never with a machine.
 - **The first opening after a start is announced:** the service takes its first reading when it connects, and a cell that is already unsafe publishes `interlock_open` at once.
