@@ -126,7 +126,7 @@ flowchart LR
 * ✅ **加固的 MQTT 循环与故障安全读取:** 过大(超过 16 KiB)或无法读取的负载、深度嵌套的 JSON 以及任何意外故障,都会在结果主题上得到拒绝回复,绝不会终止循环;`cmd/job` 的回复带有 `"mode": "gate-only"`,通过它发出的 ABORT 会说明没有停止任何东西(停止激光的是物理急停);状态带有 `observed_at`,桥接在带遗嘱(Last Will)的 `availability` 主题上宣告自己;读取 GPIO 线路时的任何异常——不只是 `OSError`——都会使三个保护装置全部判为失败,三个电平在锁的保护下一次操作读出;能理解 `Hold:0`、`Alarm:1`、`Door:1`、`Jog`、`Home` 等 GRBL 风格的控制器状态。*(已实现,在 `tests/test_hardening.py` 中测试)*
 * ✅ **作业经由共享的受理环节:** 对格式错误的作业和重复的 `idempotency_key` 的检查，由 SDK 的 `JobIntake` 完成，而不是此桥接自己的代码(键不再带 `job:` 前缀)。
 * ✅ **以 QoS 1 发布的响应:** 对命令的响应以 QoS 1 发布(共享调度器会保留桥接给响应指定的 QoS)，因此在不稳定的链路上结果不会丢失。
-* ✅ **跟随全局停止（默认关闭）:** 设置 `HYDRA_UMC_LASER_GLOBAL_STOP=1` 后，桥接读取服务器在 `hydra/swarm/safety/estop` 上的保留通知；通知为 `SAFE_STOP` 或无法读取时，它会带原因拒绝：任务（中止放行）。停止命令和只读请求照常工作，只有 `READY` 才能解除拒绝。*（已实现，已对真实代理测试；从未与真实服务器一起运行）*
+* ✅ **跟随全局停止（出厂默认开启）:** 除非 `HYDRA_UMC_LASER_GLOBAL_STOP` 设为 `0`、`false`、`no` 或 `off`，桥接读取服务器在 `hydra/swarm/safety/estop` 上的保留通知；通知为 `SAFE_STOP` 或无法读取时，它会带原因拒绝：任务（中止放行）。停止命令和只读请求照常工作，只有 `READY` 才能解除拒绝。*（已实现，已对真实代理测试；从未与真实服务器一起运行）*服务器只有在自身的开关打开时才发布停止（默认关闭），因此没有任何发布时不会拒绝任何内容（严格模式除外）。启用代理的访问列表时，还必须允许本桥接的用户订阅 `hydra/swarm/safety/estop`。尚未在真实机器上试过。
 * ✅ **辅助保护的读取器（默认关闭）：** 设置 `[auxiliary_readers] enabled = true` 后，服务文件中的 `[[auxiliary]]` 条目可以从 1-Wire 温度传感器（`source = "w1"`、`device = "28-..."`、`max_celsius`；CRC 必须为 YES，上电值 85 °C 视为无读数）、用 libgpiod 读取的 GPIO 输入（`source = "gpio"`、`chip`、`line`、`active_low`、`bias`）或空转演练用的固定值（`source = "simulated"`）取值。开关关闭时，除文件之外的来源会被拒绝，读取失败的读取器视为未满足。*（已实现，在 `tests/test_auxiliary_inputs.py` 中用文件和假的 libgpiod 测试；从未在真实传感器或线路上试过）*
 
 ## 🔒 安全与防护
@@ -165,7 +165,7 @@ flowchart LR
 | `GpioLineSettings.bias` | 故障安全 | `pull-up`、`pull-down`、`disabled` 或 `as-is`；未设置时选择使断线被读为不安全的那种 |
 | `GpioLineSettings.debounce_ms` | `10.0` | 在此时间内忽略触点抖动；`0` 关闭，负值被拒绝 |
 | `HYDRA_UMC_LASER_IN_DOUBT_CONSULT` | 关闭 | `1` 时，对首次尝试未留下应答的重复任务键，不再直接拒绝，而是用保护装置和控制器当前上报的状态作答；任务绝不会被再次评估 |
-| `HYDRA_UMC_LASER_GLOBAL_STOP` | 关闭 | `1` 跟随服务器的全局停止：只要保留主题 `hydra/swarm/safety/estop` 上最新的通知是 `SAFE_STOP`（或无法读取），桥接就会带原因拒绝：任务（中止放行）；只有 `READY` 才能解除。`HYDRA_UMC_LASER_GLOBAL_STOP_TOPIC` 可更改主题，`HYDRA_UMC_LASER_GLOBAL_STOP_STRICT=1` 会在收到第一条通知之前也拒绝 |
+| `HYDRA_UMC_LASER_GLOBAL_STOP` | 开启 | `0`、`false`、`no` 或 `off` 可关闭。开启时跟随服务器的全局停止：只要保留主题 `hydra/swarm/safety/estop` 上最新的通知是 `SAFE_STOP`（或无法读取），桥接就会带原因拒绝：任务（中止放行）；只有 `READY` 才能解除。`HYDRA_UMC_LASER_GLOBAL_STOP_TOPIC` 可更改主题，`HYDRA_UMC_LASER_GLOBAL_STOP_STRICT=1` 会在收到第一条通知之前也拒绝 |
 | `HYDRA_MQTT_USERNAME` | 无 | MQTT 用户名；代理将其绑定到客户端 ID 前缀 |
 | `HYDRA_MQTT_PASSWORD` | 无 | 密码；只能与用户名一起使用 |
 | `HYDRA_MQTT_PASSWORD_FILE` | 无 | 从文件读取的密码（Docker 或 systemd 机密）；设置了 `HYDRA_MQTT_PASSWORD` 时忽略 |

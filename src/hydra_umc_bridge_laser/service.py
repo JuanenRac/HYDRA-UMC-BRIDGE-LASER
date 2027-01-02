@@ -125,7 +125,7 @@ class ServiceConfig:
     auxiliary: tuple[AuxiliaryConfig, ...] = ()
     auxiliary_readers_enabled: bool = False   # the switch for the sources other than "file"; off unless asked for
     idempotency_path: str | None = None
-    global_stop: GlobalStopSettings = field(default_factory=GlobalStopSettings)
+    global_stop: GlobalStopSettings = field(default_factory=lambda: GlobalStopSettings(enabled=True))
     hardening: BridgeHardening | None = None    # the [hardening] table; None: the environment of the service decides
     laser_power_gate: str = "when_known"        # [gate] laser_power: off, when_known or required
 
@@ -314,7 +314,7 @@ def parse_config(data: dict) -> ServiceConfig:
     _only(stop_table, {"enabled", "topic", "strict", "ready_key_file", "ready_state_file"}, "global_stop")
     try:
         global_stop = GlobalStopSettings(
-            _kind(stop_table, "enabled", bool, "global_stop", False),
+            _kind(stop_table, "enabled", bool, "global_stop", True),
             _kind(stop_table, "topic", str, "global_stop", DEFAULT_TOPIC),
             _kind(stop_table, "strict", bool, "global_stop", False),
             _kind(stop_table, "ready_key_file", str, "global_stop"),
